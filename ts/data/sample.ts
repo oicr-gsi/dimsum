@@ -13,13 +13,10 @@ import { Metric, MetricCategory, MetricSubcategory } from "./assay";
 import { addStatusTooltipText, Donor, Qcable, Run } from "./case";
 import { QcStatus, qcStatuses } from "./qc-status";
 import {
-  addMetricRequirementText,
   anyFail,
-  formatMetricValue,
   formatSampleMetricValue,
   getBooleanMetricHighlight,
   getBooleanMetricValueIcon,
-  getDivisorUnit,
   getMetricNames,
   makeMetricDisplay,
   makeMetricRequirementsTooltip,
@@ -30,7 +27,7 @@ import {
 import { showDownloadOptionsDialog, showErrorDialog } from "../component/dialog";
 import { caseFilters, latestActivitySort, runLibraryFilters } from "../component/table-components";
 import { postDownload, postNavigate } from "../util/requests";
-import { assertDefined, assertRequired, nullIfUndefined, nullOrUndefined } from "./data-utils";
+import { assertRequired, nullIfUndefined, nullOrUndefined } from "./data-utils";
 import { getMetricCategory, internalUser } from "../util/site-config";
 
 const METRIC_LABEL_Q30 = "Bases Over Q30";
