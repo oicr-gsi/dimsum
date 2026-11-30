@@ -1450,11 +1450,12 @@ export function addStatusTooltipText(
   qcNote?: string | null,
   alternateLabel?: string,
 ) {
+  const statusLabel = alternateLabel || "Status";
   if (status === qcStatuses.dataReview) {
     // prioritize pending data review over QC reason
-    tooltip.appendChild(makeTextDiv("Status: " + status.label));
+    tooltip.appendChild(makeTextDiv(statusLabel + ": " + status.label));
   } else {
-    let statusText = (alternateLabel || "Status") + ": " + (qcReason || status.label);
+    let statusText = statusLabel + ": " + (qcReason || status.label);
     if (qcUser) {
       statusText += ` (${qcUser})`;
     }
