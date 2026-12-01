@@ -18,7 +18,13 @@ import {
   internalUser,
   siteConfig,
 } from "../util/site-config";
-import { getQcStatus, getQcStatusWithDataReview, getSampleQcStatus, Sample } from "./sample";
+import {
+  getFirstReviewStatus,
+  getQcStatus,
+  getQcStatusWithDataReview,
+  getSampleQcStatus,
+  Sample,
+} from "./sample";
 import { QcStatus, qcStatuses } from "./qc-status";
 import { Requisition } from "./requisition";
 import { Tooltip } from "../component/tooltip";
@@ -1382,10 +1388,14 @@ export function makeSampleTooltip(sample: Sample, supplemental: boolean) {
       }
       topContainer.appendChild(runNameContainer);
       const runStatus = getQcStatusWithDataReview(sample.run);
+      let qcReason = sample.run.qcReason;
+      if (!qcReason && runStatus === qcStatuses.dataReview) {
+        qcReason = getFirstReviewStatus(sample.run).label;
+      }
       addStatusTooltipText(
         topContainer,
         runStatus,
-        sample.run.qcReason,
+        qcReason,
         sample.run.qcUser,
         sample.run.qcNote,
         "Run status",
@@ -1451,18 +1461,16 @@ export function addStatusTooltipText(
   alternateLabel?: string,
 ) {
   const statusLabel = alternateLabel || "Status";
-  if (status === qcStatuses.dataReview) {
-    // prioritize pending data review over QC reason
-    tooltip.appendChild(makeTextDiv(statusLabel + ": " + status.label));
-  } else {
-    let statusText = statusLabel + ": " + (qcReason || status.label);
-    if (qcUser) {
-      statusText += ` (${qcUser})`;
-    }
-    tooltip.appendChild(makeTextDiv(statusText));
+  let statusText = statusLabel + ": " + (qcReason || status.label);
+  if (qcReason && qcUser) {
+    statusText += ` (${qcUser})`;
   }
+  tooltip.appendChild(makeTextDiv(statusText));
   if (qcNote) {
     tooltip.appendChild(makeTextDiv("Note: " + qcNote));
+  }
+  if (qcReason && status === qcStatuses.dataReview) {
+    tooltip.appendChild(makeTextDiv(status.label, "bold"));
   }
 }
 
