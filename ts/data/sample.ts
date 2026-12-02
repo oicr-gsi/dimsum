@@ -140,14 +140,12 @@ function makeQcStatusColumn(): ColumnDefinition<Sample, void> {
       tooltipInstance.addTarget(icon, (tooltip) => {
         if (sample.run) {
           const run = sample.run;
-          addStatusTooltipText(
-            tooltip,
-            getQcStatusWithDataReview(run),
-            run.qcReason,
-            run.qcUser,
-            run.qcNote,
-            "Run status",
-          );
+          const runStatus = getQcStatusWithDataReview(run);
+          let qcReason = run.qcReason;
+          if (!qcReason && runStatus === qcStatuses.dataReview) {
+            qcReason = getFirstReviewStatus(run).label;
+          }
+          addStatusTooltipText(tooltip, runStatus, qcReason, run.qcUser, run.qcNote, "Run status");
           addStatusTooltipText(
             tooltip,
             getSampleQcStatus(sample),
@@ -1096,7 +1094,7 @@ export function getQcStatusWithDataReview(run: Qcable): QcStatus {
   return firstStatus;
 }
 
-export function getFirstReviewStatus(qcable: Qcable) {
+export function getFirstReviewStatus(qcable: Qcable): QcStatus {
   if (qcable.qcPassed === false) {
     return qcStatuses.failed;
   } else if (qcable.qcPassed === true) {

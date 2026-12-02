@@ -2,7 +2,6 @@ import { getQcStatus } from "./data/qc-status";
 import {
   getFullDepthSequencingsDefinition,
   getLibraryQualificationsDefinition,
-  Sample,
 } from "./data/sample";
 import {
   addLink,
