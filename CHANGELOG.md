@@ -7,6 +7,14 @@ This file is updated automatically as described in [Unreleased Changes](changes/
 
 ---------------------------------------------------------------------------------------------------
 
+## [1.69.0] - 2026-12-03
+
+### Changed
+
+* If a run-library is pending QC or data review, and its run is failed, the failing status will be shown (implicit fail). Both the run and run-library status will be shown in tooltips to clarify.
+* When data review is pending for an item, the tooltip will now include the QC status as well as the "Pending data review" status
+* When generating/updating notifications, if a run is failed, none of its run-libraries will be marked pending (implicit fail)
+
 ## [1.68.0] - 2026-10-07
 
 ### Added
