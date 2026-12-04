@@ -18,11 +18,8 @@ import {
 import { qcStatuses } from "./data/qc-status";
 import { makeTextDiv, styleText } from "./util/html-utils";
 import {
-  addMetricValueContents,
   addMetricValueContentsNew,
   getFirstReviewStatus,
-  getSampleMetricCellHighlight,
-  metricApplies as sampleMetricApplies,
   RUN_METRIC_LABELS,
   Sample,
   subcategoryApplies as sampleSubcategoryApplies,
@@ -150,23 +147,15 @@ const attributes: AttributeDefinition<Case>[] = [
 const sampleGateMetricsDefinition: TableDefinition<ReportSample, Metric> = {
   disablePageControls: true,
   getChildren(parent) {
-    const filtered = parent.metricSubcategory.metrics.filter((metric) =>
-      sampleMetricApplies(metric, parent.sample),
-    );
-    const filteredNames = filtered.map((metric) => metric.name);
-    // Add in required metrics where the sample doesn't match any defined criteria. Since the
-    // metrics here come from the assay, it'll be included with the wrong threshold, but the
-    // threshold and value columns will use the sample metric to correctly show it as missing
-    parent.metricSubcategory.metrics.forEach((metric) => {
-      if (
-        !filteredNames.includes(metric.name) &&
-        parent.sample.metrics.find((metric) => metric.name === metric.name)
-      ) {
-        filtered.push(metric);
-        filteredNames.push(metric.name);
-      }
-    });
-    return filtered.sort((a, b) => (a.sortPriority || 0) - (b.sortPriority || 0));
+    // Show the subcategory's metrics that are in the sample metrics, once per name.
+    const sampleMetricNames = parent.sample.metrics.map((metric) => metric.name);
+    return parent.metricSubcategory.metrics
+      .filter(
+        (metric, i, metrics) =>
+          sampleMetricNames.includes(metric.name) &&
+          metrics.findIndex((other) => other.name === metric.name) === i,
+      )
+      .sort((a, b) => (a.sortPriority || 0) - (b.sortPriority || 0));
   },
   getSubheading: (object) => object.metricSubcategory.name || null,
   noChildrenWarning: "Metrics missing",
@@ -239,26 +228,16 @@ const sampleGateMetricsDefinition: TableDefinition<ReportSample, Metric> = {
       child: true,
       addChildContents(object, parent, fragment) {
         const sampleMetric = parent.sample.metrics.find((metric) => metric.name === object.name);
-        if (sampleMetric) {
-          addMetricValueContentsNew(parent.sample, sampleMetric, fragment, false, false);
-          return;
-        }
-        addMetricValueContents(parent.sample, [object], fragment, false);
+        assertRequired(sampleMetric);
+        addMetricValueContentsNew(parent.sample, sampleMetric, fragment, false, false);
       },
       getCellHighlight(reportSample, metric) {
         if (metric == null) {
           return "na";
-        } else {
-          const sampleMetric = reportSample.sample.metrics.find((x) => x.name === metric.name);
-          if (sampleMetric) {
-            return getSampleMetricHighlightNew(sampleMetric);
-          }
-          return getSampleMetricCellHighlight(
-            reportSample.sample,
-            metric.name,
-            reportSample.metricCategory,
-          );
         }
+        const sampleMetric = reportSample.sample.metrics.find((x) => x.name === metric.name);
+        assertRequired(sampleMetric);
+        return getSampleMetricHighlightNew(sampleMetric);
       },
     },
     {
