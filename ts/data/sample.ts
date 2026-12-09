@@ -599,14 +599,14 @@ function generateMetricColumns(
         addParentContents(sample, fragment) {
           const sampleMetric = sample.metrics.find((metric) => metric.name === metricName);
           if (sampleMetric) {
-            addMetricValueContentsNew(sample, sampleMetric, fragment, true, true);
+            addMetricValueContents(sample, sampleMetric, fragment, true, true);
           } else {
             addNaText(fragment);
           }
         },
         getCellHighlight(sample) {
           const sampleMetric = sample.metrics.find((metric) => metric.name === metricName);
-          return sampleMetric ? getSampleMetricHighlightNew(sampleMetric) : "na";
+          return sampleMetric ? getSampleMetricHighlight(sampleMetric) : "na";
         },
       };
     });
@@ -617,7 +617,7 @@ function isAttachmentMetric(metric: SampleMetric): boolean {
   return /^Adaptor Contamination/.test(metric.name) || /^AUC between/.test(metric.name);
 }
 
-export function getSampleMetricHighlightNew(metric: SampleMetric): CellStatus | null {
+export function getSampleMetricHighlight(metric: SampleMetric): CellStatus | null {
   // Preliminary = warning
   if (metric.preliminary) {
     return "warning";
@@ -632,7 +632,7 @@ export function getSampleMetricHighlightNew(metric: SampleMetric): CellStatus | 
   return metric.qcPassed ? null : "error";
 }
 
-export function addMetricValueContentsNew(
+export function addMetricValueContents(
   sample: Sample,
   metric: SampleMetric,
   fragment: DocumentFragment,

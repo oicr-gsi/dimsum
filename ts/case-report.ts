@@ -18,12 +18,12 @@ import {
 import { qcStatuses } from "./data/qc-status";
 import { makeTextDiv, styleText } from "./util/html-utils";
 import {
-  addMetricValueContentsNew,
+  addMetricValueContents,
   getFirstReviewStatus,
   RUN_METRIC_LABELS,
   Sample,
   subcategoryApplies as sampleSubcategoryApplies,
-  getSampleMetricHighlightNew,
+  getSampleMetricHighlight,
   getSampleQcStatus,
   getQcStatusWithDataReview,
 } from "./data/sample";
@@ -229,7 +229,7 @@ const sampleGateMetricsDefinition: TableDefinition<ReportSample, Metric> = {
       addChildContents(object, parent, fragment) {
         const sampleMetric = parent.sample.metrics.find((metric) => metric.name === object.name);
         assertRequired(sampleMetric);
-        addMetricValueContentsNew(parent.sample, sampleMetric, fragment, false, false);
+        addMetricValueContents(parent.sample, sampleMetric, fragment, false, false);
       },
       getCellHighlight(reportSample, metric) {
         if (metric == null) {
@@ -237,7 +237,7 @@ const sampleGateMetricsDefinition: TableDefinition<ReportSample, Metric> = {
         }
         const sampleMetric = reportSample.sample.metrics.find((x) => x.name === metric.name);
         assertRequired(sampleMetric);
-        return getSampleMetricHighlightNew(sampleMetric);
+        return getSampleMetricHighlight(sampleMetric);
       },
     },
     {
