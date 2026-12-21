@@ -9,16 +9,13 @@ import {
 import { ColumnDefinition, legendAction, TableDefinition } from "../component/table-builder";
 import { Tooltip } from "../component/tooltip";
 import { urls } from "../util/urls";
-import { Metric, MetricCategory, MetricSubcategory } from "./assay";
+import { MetricCategory, MetricSubcategory } from "./assay";
 import { addStatusTooltipText, Donor, Qcable, Run } from "./case";
 import { QcStatus, qcStatuses } from "./qc-status";
 import {
-  anyFail,
   formatSampleMetricValue,
-  getBooleanMetricHighlight,
   getBooleanMetricValueIcon,
   getMetricNames,
-  makeMetricDisplay,
   makeMetricRequirementsTooltip,
   makeNotFoundIcon,
   makeSampleMetricDisplay,
@@ -27,8 +24,8 @@ import {
 import { showDownloadOptionsDialog, showErrorDialog } from "../component/dialog";
 import { caseFilters, latestActivitySort, runLibraryFilters } from "../component/table-components";
 import { postDownload, postNavigate } from "../util/requests";
-import { assertRequired, nullIfUndefined, nullOrUndefined } from "./data-utils";
-import { getMetricCategory, internalUser } from "../util/site-config";
+import { assertRequired, nullOrUndefined } from "./data-utils";
+import { internalUser } from "../util/site-config";
 
 const METRIC_LABEL_Q30 = "Bases Over Q30";
 const METRIC_LABEL_CLUSTERS_PF_1 = "Min Clusters (PF)";
@@ -89,18 +86,12 @@ export interface Sample extends Qcable {
   groupId: string | null;
   project: string;
   nucleicAcidType: string | null;
-  librarySize?: number | null;
   libraryDesignCode: string | null;
-  dv200?: number | null;
   targetedSequencing?: string | null;
   createdDate: string;
-  volume?: number;
-  concentration?: number;
-  concentrationUnits?: string;
   run: Run | null;
   donor: Donor;
   transferDate?: string | null;
-  collapsedCoverage?: number | null;
   latestActivityDate: string;
   sequencingLane: string | null;
   metrics: SampleMetric[];
@@ -599,55 +590,40 @@ function generateMetricColumns(
   const metricNames = getMetricNames(category, assayIds);
   return metricNames
     .filter((metricName) =>
-      samples.some((sample) => {
-        // filter out metrics that are n/a for all samples
-        if (sample.metrics.find((metric) => metric.name === metricName)) {
-          return true;
-        }
-        // Handle metrics not in sample.metrics yet
-        const metrics = getMatchingMetrics(metricName, category, sample);
-        return metrics && metrics.length;
-      }),
+      // filter out metrics that are n/a for all samples
+      samples.some((sample) => sample.metrics.some((metric) => metric.name === metricName)),
     )
     .map((metricName) => {
       return {
         title: metricName,
         addParentContents(sample, fragment) {
-          // generate entirely from sample.metrics instead of using the assay metric. At some
-          // point, this should be used for all metrics
           const sampleMetric = sample.metrics.find((metric) => metric.name === metricName);
           if (sampleMetric) {
-            addMetricValueContentsNew(sample, sampleMetric, fragment, true, true);
-            return;
-          }
-          // handle metrics that aren't in sample.metrics yet, and metrics that are N/A for the
-          // sample
-          const metrics = getMatchingMetrics(metricName, category, sample);
-          if (!metrics || !metrics.length) {
+            addMetricValueContents(sample, sampleMetric, fragment, true, true);
+          } else {
             addNaText(fragment);
-            return;
           }
-          addMetricValueContents(sample, metrics, fragment, true);
         },
         getCellHighlight(sample) {
-          // Similarly use sample.metrics if available
           const sampleMetric = sample.metrics.find((metric) => metric.name === metricName);
-          if (sampleMetric) {
-            return getSampleMetricHighlightNew(sampleMetric);
-          }
-          return getSampleMetricCellHighlight(sample, metricName, category);
+          return sampleMetric ? getSampleMetricHighlight(sampleMetric) : "na";
         },
       };
     });
 }
 
-export function getSampleMetricHighlightNew(metric: SampleMetric): CellStatus | null {
+function isAttachmentMetric(metric: SampleMetric): boolean {
+  // These metrics have no value. The result is in an attachment in MISO
+  return /^Adaptor Contamination/.test(metric.name) || /^AUC between/.test(metric.name);
+}
+
+export function getSampleMetricHighlight(metric: SampleMetric): CellStatus | null {
   // Preliminary = warning
   if (metric.preliminary) {
     return "warning";
   }
   // Unhandled metrics
-  if (/^Assigned/.test(metric.name) || metric.name === "Empty") {
+  if (/^Assigned/.test(metric.name) || metric.name === "Empty" || isAttachmentMetric(metric)) {
     return null;
   }
   if (nullOrUndefined(metric.qcPassed)) {
@@ -656,33 +632,7 @@ export function getSampleMetricHighlightNew(metric: SampleMetric): CellStatus | 
   return metric.qcPassed ? null : "error";
 }
 
-export function getSampleMetricCellHighlight(
-  sample: Sample,
-  metricName: string,
-  category: MetricCategory,
-): CellStatus | null {
-  const metrics = getMatchingMetrics(metricName, category, sample);
-  if (!metrics || !metrics.length) {
-    return "na";
-  }
-  if (metrics.every((metric) => metric.thresholdType === "BOOLEAN")) {
-    return getBooleanMetricHighlight(sample.qcPassed);
-  }
-  if (/^Adaptor Contamination/.test(metricName) || /^AUC between/.test(metricName)) {
-    return null;
-  }
-
-  const value = getMetricValue(metricName, sample);
-  if (nullOrUndefined(value)) {
-    return "warning";
-  }
-  if (anyFail(value, metrics)) {
-    return "error";
-  }
-  return null;
-}
-
-export function addMetricValueContentsNew(
+export function addMetricValueContents(
   sample: Sample,
   metric: SampleMetric,
   fragment: DocumentFragment,
@@ -692,6 +642,15 @@ export function addMetricValueContentsNew(
   // Unhandled metrics
   if (/^Assigned/.test(metric.name) || metric.name === "Empty") {
     addTextDiv("Manual check required", fragment);
+    return;
+  }
+  if (isAttachmentMetric(metric)) {
+    fragment.append(makeNameDiv("See attachment in MISO", urls.miso.sample(sample.id)));
+    return;
+  }
+  if (metric.thresholdType === "BOOLEAN" && !sample.run) {
+    // Pass/fail is based on the sample QC status, so it's pending until QC is done
+    fragment.append(getBooleanMetricValueIcon(metric.qcPassed));
     return;
   }
   if (valueMissing(metric)) {
@@ -861,46 +820,6 @@ function valueMissing(metric: SampleMetric): boolean {
   return false;
 }
 
-export function addMetricValueContents(
-  sample: Sample,
-  metrics: Metric[],
-  fragment: DocumentFragment,
-  addTooltip: boolean,
-) {
-  const metricNames = metrics
-    .map((metric) => metric.name)
-    .filter((name, i, arr) => i === arr.indexOf(name));
-  if (metricNames.length !== 1) {
-    throw new Error("No common metric name found");
-  }
-  const metricName = metricNames[0];
-  if (metrics.every((metric) => metric.thresholdType === "BOOLEAN")) {
-    fragment.append(getBooleanMetricValueIcon(sample.qcPassed));
-    return;
-  }
-  if (/^Adaptor Contamination/.test(metricName) || /^AUC between/.test(metricName)) {
-    fragment.append(makeNameDiv("See attachment in MISO", urls.miso.sample(sample.id)));
-    return;
-  }
-  const value = getMetricValue(metricName, sample);
-  if (value === null) {
-    if (sample.run) {
-      if (sample.analysisSkipped) {
-        fragment.appendChild(makeAnalysisSkippedIcon());
-      } else {
-        const status = sample.run.completionDate ? qcStatuses.analysis : qcStatuses.sequencing;
-        fragment.appendChild(makeStatusIcon(status.icon, status.label));
-      }
-    } else {
-      fragment.appendChild(makeNotFoundIcon());
-    }
-  } else {
-    let additionalTooltip = undefined;
-    const contents = makeMetricDisplay(value, metrics, addTooltip, undefined, additionalTooltip);
-    fragment.append(contents);
-  }
-}
-
 function makeAnalysisSkippedIcon() {
   return makeStatusIcon("triangle-exclamation", "Analysis Skipped");
 }
@@ -940,21 +859,6 @@ function handleCollapse(
   fragment.appendChild(contentWrapper);
 }
 
-function getMatchingMetrics(
-  metricName: string,
-  category: MetricCategory,
-  sample: Sample,
-): Metric[] | null {
-  if (!sample.assayIds?.length) {
-    return null;
-  }
-  return sample.assayIds
-    .flatMap((assayId) => getMetricCategory(assayId, category) || [])
-    .filter((subcategory) => subcategoryApplies(subcategory, sample))
-    .flatMap((subcategory) => subcategory.metrics)
-    .filter((metric) => metric.name === metricName && metricApplies(metric, sample));
-}
-
 export function subcategoryApplies(subcategory: MetricSubcategory, sample: Sample): boolean {
   if (subcategory.libraryDesignCode && subcategory.libraryDesignCode !== sample.libraryDesignCode) {
     return false;
@@ -967,94 +871,6 @@ export function subcategoryApplies(subcategory: MetricSubcategory, sample: Sampl
     return false;
   }
   return true;
-}
-
-export function metricApplies(metric: Metric, sample: Sample): boolean {
-  if (metric.tissueMaterial && sample.tissueMaterial !== metric.tissueMaterial) {
-    return false;
-  }
-  if (metric.tissueOrigin && metric.tissueOrigin !== sample.tissueOrigin) {
-    return false;
-  }
-  if (metric.tissueType) {
-    if (metric.negateTissueType) {
-      if (metric.tissueType === sample.tissueType) {
-        return false;
-      }
-    } else if (metric.tissueType !== sample.tissueType) {
-      return false;
-    }
-  }
-  if (metric.nucleicAcidType && metric.nucleicAcidType !== sample.nucleicAcidType) {
-    return false;
-  }
-  if (metric.containerModel) {
-    if (!sample.run || sample.run.containerModel !== metric.containerModel) {
-      return false;
-    }
-  }
-  if (metric.readLength) {
-    if (
-      !sample.run ||
-      !sample.run.readLength ||
-      Math.abs(metric.readLength - sample.run.readLength) > 1
-    ) {
-      return false;
-    } else if (
-      metric.readLength2 &&
-      (!sample.run.readLength2 || Math.abs(metric.readLength2 - sample.run.readLength2) > 1)
-    ) {
-      return false;
-    }
-  }
-  if (metric.name === "Concentration (Qubit)") {
-    switch (metric.units) {
-      case "ng/\u03bcL":
-        if (sample.concentrationUnits !== "NANOGRAMS_PER_MICROLITRE") {
-          return false;
-        }
-        break;
-      case "nM":
-        if (sample.concentrationUnits !== "NANOMOLAR") {
-          return false;
-        }
-        break;
-    }
-  }
-  return true;
-}
-
-// Note: sample.metrics should be checked before this. This function should
-// eventually be removed as sample.metrics will include all metrics
-function getMetricValue(metricName: string, sample: Sample): number | null {
-  switch (metricName) {
-    case "Appropriate volume":
-    case "Volume":
-      return nullIfUndefined(sample.volume);
-    case "Yield":
-    case "Yield (Qubit)":
-      return nullOrUndefined(sample.volume) || nullOrUndefined(sample.concentration)
-        ? null
-        : sample.volume * sample.concentration;
-    case "DV200":
-      return nullIfUndefined(sample.dv200);
-    case "Coverage (Raw)":
-    case "Quantitative PCR (qPCR)":
-      // Must be in nM
-      if (sample.concentrationUnits === "NANOMOLAR") {
-        return nullIfUndefined(sample.concentration);
-      } else {
-        return null;
-      }
-    case "Collapsed Coverage":
-      return nullIfUndefined(sample.collapsedCoverage);
-  }
-  if (/^Concentration/.test(metricName)) {
-    return nullIfUndefined(sample.concentration);
-  } else if (/^Avg Size Distribution/.test(metricName)) {
-    return nullIfUndefined(sample.librarySize);
-  }
-  return null;
 }
 
 export function getQcStatus(sample: Sample): QcStatus {
